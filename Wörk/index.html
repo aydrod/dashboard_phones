@@ -228,6 +228,8 @@
 
   function nvdFetch(params) {
     var opts = cfg.apiKey ? { headers: { apiKey: cfg.apiKey } } : {};
+    var ctrl = window.AbortController ? new AbortController() : null;
+    if (ctrl) { opts.signal = ctrl.signal; setTimeout(function () { ctrl.abort(); }, 30000); } // max. 30 s pro Abfrage
     return fetch(NVD + "?" + params, opts).then(function (r) {
       if (r.status === 403 || r.status === 429) throw new Error("NVD-Limit erreicht, versuche es später");
       if (!r.ok) throw new Error("NVD HTTP " + r.status);
@@ -273,6 +275,9 @@
       chain = chain.then(function () {
         if (idx > 0) return sleep(delay);
       }).then(function () {
+        var prog = "Abfrage " + (idx + 1) + " von " + queries.length + (qq.label ? " (" + qq.label + ")" : "") + " …";
+        $("cStatus").textContent = prog;
+        if (!localStorage.getItem("dash.cves")) $("cBody").textContent = "Lade CVEs: " + prog;
         return nvdFetch(qq.q).then(function (data) {
           (data.vulnerabilities || []).forEach(function (v) {
             var c = v.cve, id = c.id;
