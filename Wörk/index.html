@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d1117">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Arbeits-Dashboard</title>
+<style>
+  :root {
+    --bg: #0d1117; --card: #161b22; --line: #30363d; --text: #e6edf3; --muted: #8b949e;
+    --accent: #58a6ff; --crit: #f85149; --high: #f0883e; --med: #d29922; --low: #3fb950;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  body { padding: 12px 12px 24px; }
+  header { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 10px; }
+  #clock { font-size: 44px; font-weight: 600; letter-spacing: -1px; }
+  #date { color: var(--muted); font-size: 15px; }
+  button { background: var(--card); color: var(--text); border: 1px solid var(--line);
+    border-radius: 8px; padding: 8px 12px; font-size: 15px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+    padding: 12px; margin-bottom: 12px; }
+  .card h2 { margin: 0 0 8px; font-size: 14px; text-transform: uppercase; letter-spacing: .08em;
+    color: var(--muted); display: flex; justify-content: space-between; }
+  .card h2 small { text-transform: none; letter-spacing: 0; font-weight: 400; }
+  /* Wetter */
+  .now { display: flex; align-items: center; gap: 14px; }
+  .now .icon { font-size: 56px; line-height: 1; }
+  .now .temp { font-size: 48px; font-weight: 600; }
+  .now .desc { color: var(--muted); font-size: 15px; line-height: 1.4; }
+  .hours { display: flex; gap: 6px; overflow-x: auto; margin-top: 10px; padding-bottom: 4px; }
+  .hours div { min-width: 46px; text-align: center; font-size: 13px; color: var(--muted); }
+  .hours b { display: block; color: var(--text); font-size: 15px; }
+  .hours .rain { color: var(--accent); }
+  .days { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 10px; }
+  .days div { text-align: center; background: var(--bg); border-radius: 8px; padding: 6px; font-size: 14px; }
+  .days .i { font-size: 24px; }
+  /* CVEs */
+  .cve { border-top: 1px solid var(--line); padding: 8px 0; }
+  .cve:first-of-type { border-top: 0; }
+  .cve .top { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .cve a { color: var(--accent); text-decoration: none; font-weight: 600; font-size: 15px; }
+  .badge { font-size: 12px; font-weight: 700; padding: 2px 6px; border-radius: 6px; color: #000; }
+  .CRITICAL { background: var(--crit); } .HIGH { background: var(--high); }
+  .MEDIUM { background: var(--med); } .LOW, .NONE { background: var(--low); }
+  .kev { background: #a371f7; color: #fff; }
+  .prod { font-size: 12px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 5px; }
+  .cve p { margin: 4px 0 0; font-size: 14px; line-height: 1.35; color: #c9d1d9;
+    display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .cve .meta { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .status { color: var(--muted); font-size: 13px; }
+  .err { color: var(--crit); font-size: 14px; }
+  /* Einstellungen */
+  #settings { display: none; }
+  #settings.open { display: block; }
+  label { display: block; font-size: 14px; color: var(--muted); margin: 10px 0 4px; }
+  input, select, textarea { width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--line);
+    border-radius: 8px; padding: 8px; font-size: 16px; font-family: inherit; }
+  .row { display: flex; gap: 8px; margin-top: 10px; }
+  .row button { flex: 1; }
+  #cityResults button { display: block; width: 100%; text-align: left; margin-top: 4px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <div id="clock">--:--</div>
+    <div id="date"></div>
+  </div>
+  <button id="btnSettings" aria-label="Einstellungen">⚙️</button>
+</header>
+
+<section class="card" id="settings">
+  <h2>Einstellungen</h2>
+  <label>Ort suchen</label>
+  <div style="display:flex; gap:8px">
+    <input id="cityInput" placeholder="z. B. Köln">
+    <button id="btnCity">Suchen</button>
+  </div>
+  <div id="cityResults"></div>
+  <div class="status" id="cityCurrent"></div>
+
+  <label>Produkte für den CVE-Filter, eins pro Zeile. Format: <i>Name | Suchbegriff oder cpe:…, weitere</i>. Leer = nur kritische CVEs allgemein.</label>
+  <textarea id="products" rows="8" placeholder="FortiOS | FortiOS&#10;Apache2 | cpe:2.3:a:apache:http_server"></textarea>
+
+  <label>Mindest-Schweregrad</label>
+  <select id="minSeverity">
+    <option value="LOW">Alle</option>
+    <option value="MEDIUM">Mittel und höher</option>
+    <option value="HIGH">Hoch und höher</option>
+    <option value="CRITICAL">Nur kritisch</option>
+  </select>
+
+  <label>Zeitraum (Tage zurück)</label>
+  <input id="days" type="number" min="1" max="120" value="7">
+
+  <label>NVD API-Key (optional, erlaubt schnellere Abfragen)</label>
+  <input id="apiKey" placeholder="leer lassen ist ok">
+
+  <div class="row">
+    <button id="btnSave">Speichern</button>
+    <button id="btnClose">Schließen</button>
+  </div>
+</section>
+
+<section class="card" id="weather">
+  <h2>Wetter <small id="wPlace"></small></h2>
+  <div id="wBody" class="status">Lade Wetter …</div>
+</section>
+
+<section class="card" id="cves">
+  <h2>Sicherheitslücken <small id="cStatus"></small></h2>
+  <div id="cBody" class="status">Lade CVEs …</div>
+</section>
+
+<script>
+(function () {
+  "use strict";
+
+  // ---------- Einstellungen ----------
+  var DEFAULTS = {
+    lat: 48.0397, lon: 11.5256, place: "Grünwald",
+    products: [
+      "FortiOS | FortiOS",
+      "Ubuntu 26.04/24.04 | Ubuntu 26.04, Ubuntu 24.04",
+      "Windows 11 | cpe:2.3:o:microsoft:windows_11_23h2, cpe:2.3:o:microsoft:windows_11_24h2, cpe:2.3:o:microsoft:windows_11_25h2",
+      "Windows Server 2022/2025 | cpe:2.3:o:microsoft:windows_server_2022, cpe:2.3:o:microsoft:windows_server_2025",
+      "PHP | cpe:2.3:a:php:php",
+      "Apache2 | cpe:2.3:a:apache:http_server"
+    ],
+    minSeverity: "HIGH", days: 7, apiKey: ""
+  };
+  var cfg = Object.assign({}, DEFAULTS, JSON.parse(localStorage.getItem("dash.cfg") || "{}"));
+  function saveCfg() { localStorage.setItem("dash.cfg", JSON.stringify(cfg)); }
+
+  var $ = function (id) { return document.getElementById(id); };
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+    return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  function hhmm(d) { return d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }); }
+
+  // ---------- Uhr ----------
+  function tick() {
+    var d = new Date();
+    $("clock").textContent = hhmm(d);
+    $("date").textContent = d.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" });
+  }
+  tick(); setInterval(tick, 10000);
+
+  // ---------- Bildschirm anlassen (wenn der Browser es erlaubt) ----------
+  var wakeLock = null;
+  function keepAwake() {
+    if (!("wakeLock" in navigator)) return;
+    navigator.wakeLock.request("screen").then(function (l) { wakeLock = l; }).catch(function () {});
+  }
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "visible") { keepAwake(); refreshAll(); }
+  });
+  keepAwake();
+
+  // ---------- Wetter (Open-Meteo, ohne API-Key) ----------
+  var WMO = {
+    0: ["☀️", "Klar"], 1: ["🌤️", "Überwiegend klar"], 2: ["⛅", "Teilweise bewölkt"], 3: ["☁️", "Bedeckt"],
+    45: ["🌫️", "Nebel"], 48: ["🌫️", "Reifnebel"],
+    51: ["🌦️", "Leichter Niesel"], 53: ["🌦️", "Niesel"], 55: ["🌧️", "Starker Niesel"],
+    56: ["🌧️", "Gefrierender Niesel"], 57: ["🌧️", "Gefrierender Niesel"],
+    61: ["🌦️", "Leichter Regen"], 63: ["🌧️", "Regen"], 65: ["🌧️", "Starker Regen"],
+    66: ["🌧️", "Gefrierender Regen"], 67: ["🌧️", "Gefrierender Regen"],
+    71: ["🌨️", "Leichter Schnee"], 73: ["🌨️", "Schnee"], 75: ["❄️", "Starker Schnee"], 77: ["🌨️", "Schneegriesel"],
+    80: ["🌦️", "Regenschauer"], 81: ["🌧️", "Regenschauer"], 82: ["⛈️", "Heftige Schauer"],
+    85: ["🌨️", "Schneeschauer"], 86: ["🌨️", "Schneeschauer"],
+    95: ["⛈️", "Gewitter"], 96: ["⛈️", "Gewitter mit Hagel"], 99: ["⛈️", "Gewitter mit Hagel"]
+  };
+  function wmo(c) { return WMO[c] || ["❔", "Unbekannt"]; }
+
+  function loadWeather() {
+    $("wPlace").textContent = cfg.place;
+    var url = "https://api.open-meteo.com/v1/forecast?latitude=" + cfg.lat + "&longitude=" + cfg.lon +
+      "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,precipitation" +
+      "&hourly=temperature_2m,precipitation_probability,weather_code" +
+      "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset" +
+      "&timezone=auto&forecast_days=3";
+    return fetch(url).then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(function (d) {
+        localStorage.setItem("dash.weather", JSON.stringify(d));
+        renderWeather(d, false);
+      })
+      .catch(function (e) {
+        var cached = localStorage.getItem("dash.weather");
+        if (cached) renderWeather(JSON.parse(cached), true);
+        else $("wBody").innerHTML = '<div class="err">Wetter nicht erreichbar: ' + esc(e.message) + "</div>";
+      });
+  }
+
+  function renderWeather(d, stale) {
+    var c = d.current, w = wmo(c.weather_code);
+    var nowIso = c.time.slice(0, 13);
+    var start = Math.max(0, d.hourly.time.findIndex(function (t) { return t.slice(0, 13) === nowIso; }));
+    var hours = "";
+    for (var i = start + 1; i <= start + 12 && i < d.hourly.time.length; i++) {
+      hours += "<div>" + d.hourly.time[i].slice(11, 13) + "h<b>" + wmo(d.hourly.weather_code[i])[0] + "</b>" +
+        Math.round(d.hourly.temperature_2m[i]) + "°<br><span class='rain'>" + d.hourly.precipitation_probability[i] + "%</span></div>";
+    }
+    var days = "", names = ["Heute", "Morgen", "Übermorgen"];
+    for (var j = 0; j < d.daily.time.length; j++) {
+      days += "<div>" + names[j] + "<div class='i'>" + wmo(d.daily.weather_code[j])[0] + "</div>" +
+        Math.round(d.daily.temperature_2m_max[j]) + "° / " + Math.round(d.daily.temperature_2m_min[j]) + "°<br>" +
+        "<span style='color:var(--accent)'>💧 " + d.daily.precipitation_probability_max[j] + "%</span></div>";
+    }
+    $("wBody").className = "";
+    $("wBody").innerHTML =
+      "<div class='now'><div class='icon'>" + w[0] + "</div><div class='temp'>" + Math.round(c.temperature_2m) + "°</div>" +
+      "<div class='desc'>" + w[1] + "<br>Gefühlt " + Math.round(c.apparent_temperature) + "° · Wind " +
+      Math.round(c.wind_speed_10m) + " km/h<br>Luftfeuchte " + c.relative_humidity_2m + " %" +
+      " · 🌅 " + d.daily.sunrise[0].slice(11) + " 🌇 " + d.daily.sunset[0].slice(11) + "</div></div>" +
+      "<div class='hours'>" + hours + "</div><div class='days'>" + days + "</div>" +
+      (stale ? "<div class='status'>Offline, zeige letzte Daten</div>" : "");
+  }
+
+  // ---------- CVEs (NVD API 2.0) ----------
+  var SEV_RANK = { NONE: 0, LOW: 1, MEDIUM: 2, HIGH: 3, CRITICAL: 4 };
+  var NVD = "https://services.nvd.nist.gov/rest/json/cves/2.0";
+
+  function nvdDate(d) { return d.toISOString().replace("Z", "").slice(0, 23); }
+
+  function nvdFetch(params) {
+    var opts = cfg.apiKey ? { headers: { apiKey: cfg.apiKey } } : {};
+    return fetch(NVD + "?" + params, opts).then(function (r) {
+      if (r.status === 403 || r.status === 429) throw new Error("NVD-Limit erreicht, versuche es später");
+      if (!r.ok) throw new Error("NVD HTTP " + r.status);
+      return r.json();
+    });
+  }
+
+  function metrics(cve) {
+    var m = cve.metrics || {};
+    var list = m.cvssMetricV40 || m.cvssMetricV31 || m.cvssMetricV30 || m.cvssMetricV2 || [];
+    var pick = list.find(function (x) { return x.type === "Primary"; }) || list[0];
+    if (!pick) return { score: null, sev: "NONE" };
+    var data = pick.cvssData || {};
+    return { score: data.baseScore, sev: (data.baseSeverity || pick.baseSeverity || "NONE").toUpperCase() };
+  }
+
+  var cveBusy = false;
+  function loadCves() {
+    if (cveBusy) return Promise.resolve();
+    cveBusy = true;
+    var end = new Date(), start = new Date(end.getTime() - Math.min(120, cfg.days) * 86400000);
+    var range = "pubStartDate=" + nvdDate(start) + "&pubEndDate=" + nvdDate(end);
+    // Zeile "Name | Begriff, cpe:..." -> eine NVD-Abfrage pro Begriff (cpe: = Produktkennung, sonst Volltextsuche)
+    var prodQueries = [];
+    cfg.products.forEach(function (line) {
+      var parts = line.split("|"), label = parts[0].trim();
+      var terms = (parts.length > 1 ? parts.slice(1).join("|") : parts[0]).split(",");
+      terms.forEach(function (t) {
+        t = t.trim(); if (!t) return;
+        var param = /^cpe:/i.test(t) ? "&virtualMatchString=" : "&keywordSearch=";
+        prodQueries.push({ label: label, q: range + param + encodeURIComponent(t) + "&resultsPerPage=200" });
+      });
+    });
+    var queries = prodQueries.length
+      ? prodQueries
+      : [{ label: "", q: range + "&cvssV3Severity=CRITICAL&resultsPerPage=100" }];
+    var delay = cfg.apiKey ? 700 : 6500; // NVD: 5 Anfragen / 30 s ohne Key
+    var found = {}, errors = [];
+
+    $("cStatus").textContent = "aktualisiere …";
+    var chain = Promise.resolve();
+    queries.forEach(function (qq, idx) {
+      chain = chain.then(function () {
+        if (idx > 0) return sleep(delay);
+      }).then(function () {
+        return nvdFetch(qq.q).then(function (data) {
+          (data.vulnerabilities || []).forEach(function (v) {
+            var c = v.cve, id = c.id;
+            if (c.vulnStatus === "Rejected") return;
+            if (!found[id]) {
+              var m = metrics(c);
+              var desc = (c.descriptions || []).find(function (x) { return x.lang === "de"; }) ||
+                         (c.descriptions || []).find(function (x) { return x.lang === "en"; }) || {};
+              found[id] = { id: id, published: c.published, score: m.score, sev: m.sev, desc: desc.value || "",
+                kev: !!c.cisaExploitAdd, products: [] };
+            }
+            if (qq.label && found[id].products.indexOf(qq.label) < 0) found[id].products.push(qq.label);
+          });
+        }).catch(function (e) { errors.push((qq.label ? qq.label + ": " : "") + e.message); });
+      });
+    });
+
+    return chain.then(function () {
+      var list = Object.keys(found).map(function (k) { return found[k]; });
+      if (errors.length && !list.length) {
+        var cached = localStorage.getItem("dash.cves");
+        if (cached) { var c = JSON.parse(cached); renderCves(c.list, c.at, errors); }
+        else renderCves([], null, errors);
+        return;
+      }
+      var at = new Date().toISOString();
+      localStorage.setItem("dash.cves", JSON.stringify({ list: list, at: at }));
+      renderCves(list, at, errors);
+    }).then(function () { cveBusy = false; }, function () { cveBusy = false; });
+  }
+
+  function renderCves(list, at, errors) {
+    var min = cfg.products.length ? SEV_RANK[cfg.minSeverity] : 0;
+    var shown = list.filter(function (c) { return c.kev || SEV_RANK[c.sev] >= min; });
+    shown.sort(function (a, b) {
+      return (b.kev - a.kev) || ((b.score || 0) - (a.score || 0)) || (b.published > a.published ? 1 : -1);
+    });
+    var html = "";
+    if (!cfg.products.length) html += "<div class='status'>Noch keine Produkte eingetragen: zeige alle kritischen CVEs der letzten " + cfg.days + " Tage.</div>";
+    shown.slice(0, 40).forEach(function (c) {
+      html += "<div class='cve'><div class='top'>" +
+        "<a href='https://nvd.nist.gov/vuln/detail/" + esc(c.id) + "' target='_blank' rel='noopener'>" + esc(c.id) + "</a>" +
+        "<span class='badge " + esc(c.sev) + "'>" + (c.score != null ? c.score : "?") + " " + esc(c.sev) + "</span>" +
+        (c.kev ? "<span class='badge kev'>AKTIV AUSGENUTZT</span>" : "") +
+        c.products.map(function (p) { return "<span class='prod'>" + esc(p) + "</span>"; }).join("") +
+        "</div><div class='meta'>veröffentlicht " + new Date(c.published).toLocaleDateString("de-DE") + "</div>" +
+        "<p>" + esc(c.desc) + "</p></div>";
+    });
+    if (!shown.length && !errors.length) html += "<div class='status'>Keine passenden CVEs im Zeitraum. 👍</div>";
+    if (shown.length > 40) html += "<div class='status'>… und " + (shown.length - 40) + " weitere</div>";
+    errors.forEach(function (e) { html += "<div class='err'>" + esc(e) + "</div>"; });
+    $("cBody").className = "";
+    $("cBody").innerHTML = html;
+    $("cStatus").textContent = (at ? "Stand " + hhmm(new Date(at)) : "") + " · " + shown.length + " Treffer";
+  }
+
+  // ---------- Einstellungen-Panel ----------
+  function openSettings() {
+    $("products").value = cfg.products.join("\n");
+    $("minSeverity").value = cfg.minSeverity;
+    $("days").value = cfg.days;
+    $("apiKey").value = cfg.apiKey;
+    $("cityCurrent").textContent = "Aktueller Ort: " + cfg.place;
+    $("settings").classList.add("open");
+  }
+  $("btnSettings").onclick = function () { $("settings").classList.toggle("open") ? openSettings() : null; };
+  $("btnClose").onclick = function () { $("settings").classList.remove("open"); };
+  $("btnSave").onclick = function () {
+    cfg.products = $("products").value.split("\n").map(function (s) { return s.trim(); }).filter(Boolean);
+    cfg.minSeverity = $("minSeverity").value;
+    cfg.days = Math.max(1, Math.min(120, parseInt($("days").value, 10) || 7));
+    cfg.apiKey = $("apiKey").value.trim();
+    saveCfg();
+    $("settings").classList.remove("open");
+    refreshAll();
+  };
+  $("btnCity").onclick = function () {
+    var q = $("cityInput").value.trim();
+    if (!q) return;
+    fetch("https://geocoding-api.open-meteo.com/v1/search?count=5&language=de&name=" + encodeURIComponent(q))
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        var box = $("cityResults"); box.innerHTML = "";
+        (d.results || []).forEach(function (r) {
+          var b = document.createElement("button");
+          b.textContent = r.name + (r.admin1 ? ", " + r.admin1 : "") + " (" + r.country_code + ")";
+          b.onclick = function () {
+            cfg.lat = r.latitude; cfg.lon = r.longitude; cfg.place = r.name;
+            saveCfg(); box.innerHTML = "";
+            $("cityCurrent").textContent = "Aktueller Ort: " + cfg.place;
+            loadWeather();
+          };
+          box.appendChild(b);
+        });
+        if (!d.results) box.innerHTML = "<div class='status'>Nichts gefunden</div>";
+      });
+  };
+
+  // ---------- Aktualisierung ----------
+  var lastCve = 0;
+  function refreshAll() {
+    loadWeather();
+    lastCve = Date.now();
+    loadCves();
+  }
+  refreshAll();
+  setInterval(loadWeather, 15 * 60 * 1000);           // Wetter alle 15 Minuten
+  setInterval(function () {                             // CVEs jede Stunde
+    if (Date.now() - lastCve >= 60 * 60 * 1000) { lastCve = Date.now(); loadCves(); }
+  }, 5 * 60 * 1000);
+})();
+</script>
+</body>
+</html>
